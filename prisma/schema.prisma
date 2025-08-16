@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/data/client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("USER_DATABASE_URL")
+}
+
+//Classifica i possibili tipi di istituto
+enum Grade {
+  HighSchool
+  University
+  Academy
+}
+
+//Classifica i possibili ruoli assumibili dagli utenti
+enum Roles {
+  Student
+  Teacher
+  Researcher
+  Professional
+}
+
+//tipo di oggetto per gli indirizzi
+type Address {
+  state   String
+  street  String
+  no      String
+  zipCode String
+}
+
+//tipo di oggetto per i contatti pubblici di istituti o aziende
+type Contacts {
+  email          String[]
+  webContactPage String
+}
+
+//tipo di oggetto per i dati di pagamento
+type PayementData {
+  cardOwner  String
+  cardNumber String
+  expiryDate DateTime
+  CVV        String
+}
+
+//tipo di oggetto per la gestione della compravendita
+type Price {
+  userSetPrice Float
+  discount     Float?
+  revenue      Float
+  platformFee  Float
+}
+
+//modello di dato per gli istituti
+model Institute {
+  id       String   @id @default(auto()) @map("_id") @db.ObjectId
+  name     String   @unique
+  CF       String   @unique //Codice Fiscale dell'istituto
+  webSite  String   @unique
+  contacts Contacts @unique
+  grade    Grade //specifica il tipo di istituto
+  address  Address
+  //rende possibile risalire ai membri, professori o studenti che siano, dell'istituto
+  members  User[]
+}
+
+model User {
+  id                  String        @id @default(auto()) @map("_id") @db.ObjectId
+  email               String        @unique
+  phoneNumber         String?
+  name                String
+  surname             String
+  role                Roles
+  payementData        PayementData?  //opzioni di pagamento con carta
+  payementDestination String?       @unique //IBAN
+  buyerTransactions   Transaction[] @relation("BuyerTransactions")
+  sellerTransactions  Transaction[] @relation(name: "SellerTransactions")
+  instituteId         String        @db.ObjectId //riporta l'istituto di appartenenza
+  institude           Institute     @relation(fields: [instituteId], references: [id])
+  documents           Document[] //riporta i documenti pubblicati dall'utente (solo formato .pdf)
+  medias              Media[] //riporta i file media (video/animazioni, formati diversi da .pdf) pubblicati dall'utente 
+  folders             Folder[] //riporta le cartelle di cui l'utente è creatore
+  comments            Comment[] //riporta i commenti scritti dall'utente ai documenti o file media pubblicati da altri utenti
+}
+
+model Transaction {
+  id                  String       @id @default(auto()) @map("_id") @db.ObjectId
+  buyerId             String       @db.ObjectId  //riconduce all'utente che effettua l'acquisto
+  buyer               User         @relation(name: "BuyerTransactions", fields: [buyerId], references: [id])
+  buyerPayementData   PayementData  //opzioni di pagamento con carta dell'utente che effettua l'acquisto
+  sellerId            String       @db.ObjectId  //riconduce all'utente che vende il prodotto
+  seller              User         @relation(name: "SellerTransactions", fields: [sellerId], references: [id])
+  payementDestination String  //IBAN dell'utente che vende il prodotto
+  amount              Price
+}
+
+model Document {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  Title        String
+  file         String //il file compresso (buffer o altro)
+  publisherId  String    @db.ObjectId //riconduce all'utente pubblicatore
+  publisher    User      @relation(fields: [publisherId], references: [id])
+  isFree       Boolean
+  price        Price?
+  numOfViews   Int?
+  rating       Float //riporta la valutazione media che gli utenti hanno conferito alla pubblicazione
+  numOfRatings Int
+  comments     Comment[]
+  folderId     String    @db.ObjectId //riconduce alla eventuale cartella di appartenza
+  folder       Folder?   @relation(fields: [folderId], references: [id])
+}
+
+model Media {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  Title        String
+  file         String //il file compresso (buffer o altro) 
+  publisherId  String    @db.ObjectId //riconduce all'utente pubblicatore
+  publisher    User      @relation(fields: [publisherId], references: [id])
+  isFree       Boolean
+  price        Price?
+  numOfViews   Int
+  rating       Float //riporta la valutazione media che gli utenti hanno conferito alla pubblicazione 
+  numOfRatings Int
+  comments     Comment[]
+  folderId     String?   @db.ObjectId //riconduce all'eventuale cartela di appartenenza
+  Folder       Folder?   @relation(fields: [folderId], references: [id])
+}
+
+model Comment {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  content    String
+  authorId   String    @db.ObjectId //riconduce all'utente
+  author     User      @relation(fields: [authorId], references: [id])
+  documentId String?   @db.ObjectId //riconduce all'eventuale pubblicazione commentata
+  document   Document? @relation(fields: [documentId], references: [id])
+  mediaId    String?   @db.ObjectId //riconduce all'eventuale pubblicazione commentata
+  media      Media?    @relation(fields: [mediaId], references: [id])
+  folderId   String?   @db.ObjectId //riconduce all'eventuale pubblicazione commentata
+  Folder     Folder?   @relation(fields: [folderId], references: [id])
+}
+
+model Folder {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  Title        String
+  authorId     String     @db.ObjectId //riconduce all'utente pubblicatore
+  author       User       @relation(fields: [authorId], references: [id])
+  isFree       Boolean
+  price        Price?
+  numOfViews   Int
+  rating       Float //riporta a valutazione media che gli utenti hanno conferito alla pubblicazione
+  numOfRatings Int
+  documents    Document[] //riconduce al contenuto della cartella
+  media        Media[] //riconduce al contenuto della cartella
+  comment      Comment[]
+}
